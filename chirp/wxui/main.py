@@ -32,6 +32,7 @@ import wx.aui
 import wx.lib.newevent
 
 from chirp import bandplan
+from chirp import branding
 from chirp import chirp_common
 from chirp import directory
 from chirp import errors
@@ -41,7 +42,6 @@ from chirp import serialtrace
 from chirp.sources import base
 from chirp.wxui import config
 from chirp.wxui import bankedit
-from chirp.wxui import bugreport
 from chirp.wxui import common
 from chirp.wxui import clone
 from chirp.wxui import developer
@@ -625,7 +625,7 @@ class ChirpMain(wx.Frame):
             return
 
         def _detach(event):
-            new = ChirpMain(None, title='CHIRP')
+            new = ChirpMain(None, title=branding.APP_FULL_NAME)
             self._editors.RemovePage(selected)
             eset.Reparent(new._editors)
             new.add_editorset(eset)
@@ -640,9 +640,9 @@ class ChirpMain(wx.Frame):
 
     def set_icon(self):
         if sys.platform == 'win32':
-            icon = 'chirp.ico'
+            icon = 'scissortail.ico'
         else:
-            icon = 'chirp.png'
+            icon = 'scissortail.png'
         with resources.as_file(
             resources.files('chirp.share').joinpath(icon)
         ) as path:
@@ -655,7 +655,9 @@ class ChirpMain(wx.Frame):
             return eset
 
     def enable_bugreport(self):
-        self.bug_report_item.Enable(True)
+        # Upstream's in-app reporter files bugs with the CHIRP project, so
+        # it is not used here.
+        pass
 
     @common.error_proof(errors.ImageDetectFailed, FileNotFoundError)
     def open_file(self, filename, exists=True, select=True, rclass=None):
@@ -992,10 +994,11 @@ class ChirpMain(wx.Frame):
         source_menu = wx.Menu()
         radio_menu.AppendSubMenu(source_menu, _('Query Source'))
 
-        query_rr_item = wx.MenuItem(source_menu,
-                                    wx.NewId(), 'RadioReference.com')
-        self.Bind(wx.EVT_MENU, self._menu_query_rr, query_rr_item)
-        source_menu.Append(query_rr_item)
+        if branding.RADIOREFERENCE_KEY:
+            query_rr_item = wx.MenuItem(source_menu,
+                                        wx.NewId(), 'RadioReference.com')
+            self.Bind(wx.EVT_MENU, self._menu_query_rr, query_rr_item)
+            source_menu.Append(query_rr_item)
 
         query_rb_item = wx.MenuItem(source_menu, wx.NewId(), 'RepeaterBook')
         query_rb_item.SetAccel(wx.AcceleratorEntry(updownmod, ord('B')))
@@ -1098,15 +1101,6 @@ class ChirpMain(wx.Frame):
         help_menu.Append(developer_menu)
         developer_menu.Check(developer.developer_mode())
 
-        reporting_menu = wx.MenuItem(help_menu, wx.NewId(),
-                                     _('Reporting enabled'),
-                                     kind=wx.ITEM_CHECK)
-        self.Bind(wx.EVT_MENU,
-                  functools.partial(self._menu_reporting, reporting_menu),
-                  reporting_menu)
-        help_menu.Append(reporting_menu)
-        reporting_menu.Check(not CONF.get_bool('no_report', default=False))
-
         if logger.Logger.instance.has_debug_log_file:
             # Only expose these debug log menu elements if we are logging to
             # a debug.log file this session.
@@ -1126,19 +1120,13 @@ class ChirpMain(wx.Frame):
         self.Bind(wx.EVT_MENU, self._menu_backup_loc, backup_loc_menu)
         help_menu.Append(backup_loc_menu)
 
-        lmfi_menu = wx.MenuItem(help_menu, wx.NewId(),
-                                _('Load module from issue...'))
-        self.Bind(wx.EVT_MENU, self._menu_load_from_issue, lmfi_menu)
-        help_menu.Append(lmfi_menu)
-
-        self.bug_report_item = wx.MenuItem(
-            help_menu, wx.NewId(),
-            _('Report or update a bug...'))
-        self.Bind(wx.EVT_MENU,
-                  functools.partial(bugreport.do_bugreport, self),
-                  self.bug_report_item)
-        help_menu.Append(self.bug_report_item)
-        self.bug_report_item.Enable(False)
+        if branding.BUG_URL:
+            bug_report_item = wx.MenuItem(help_menu, wx.NewId(),
+                                          _('Report or update a bug...'))
+            self.Bind(wx.EVT_MENU,
+                      lambda event: webbrowser.open(branding.BUG_URL),
+                      bug_report_item)
+            help_menu.Append(bug_report_item)
 
         if developer.developer_mode():
             trace_item = wx.MenuItem(help_menu, wx.NewId(),
@@ -1375,9 +1363,10 @@ class ChirpMain(wx.Frame):
                 eset.current_editor,
                 (memedit.ChirpMemEdit, settingsedit.ChirpSettingsEdit))
             can_edit = not is_network
-            self.SetTitle('CHIRP (%s)' % os.path.basename(eset.filename))
+            self.SetTitle('%s (%s)' % (branding.APP_NAME,
+                                      os.path.basename(eset.filename)))
         else:
-            self.SetTitle('CHIRP')
+            self.SetTitle(branding.APP_FULL_NAME)
 
         if self.current_editorset:
             radio = self.current_editorset.radio
@@ -1559,7 +1548,8 @@ class ChirpMain(wx.Frame):
     def _menu_save_as(self, event):
         eset = self.current_editorset
         wildcard = (
-            'CHIRP %(vendor)s %(model)s %(files)s (*.%(ext)s)|*.%(ext)s' % {
+            'Scissortail '
+            '%(vendor)s %(model)s %(files)s (*.%(ext)s)|*.%(ext)s' % {
                 'vendor': eset._radio.VENDOR,
                 'model': eset._radio.MODEL,
                 'files': _('Files'),
@@ -1700,7 +1690,7 @@ class ChirpMain(wx.Frame):
         self.current_editorset.cb_delete()
 
     def _menu_new_window(self, event):
-        new = ChirpMain(None, title='CHIRP')
+        new = ChirpMain(None, title=branding.APP_FULL_NAME)
         new.Show()
 
     def _menu_find(self, event):
@@ -1966,7 +1956,8 @@ class ChirpMain(wx.Frame):
         # allow a loaded module to override an existing driver, against
         # its normal better judgement
         directory.enable_reregistrations()
-        self.SetTitle('CHIRP **%s**' % _('Module Loaded'))
+        self.SetTitle('%s **%s**' % (branding.APP_NAME,
+                                      _('Module Loaded')))
 
         self.SetBackgroundColour((0xEA, 0x62, 0x62, 0xFF))
 
@@ -2024,17 +2015,21 @@ class ChirpMain(wx.Frame):
     def _menu_about(self, event):
         pyver = sys.version_info
         d = wx.Dialog(self, title=_('About CHIRP'))
-        d.SetSize((500, 400))
+        d.SetSize((560, 520))
         vbox = wx.BoxSizer(wx.VERTICAL)
         d.SetSizer(vbox)
 
-        label = wx.StaticText(d, label='CHIRP %s' % CHIRP_VERSION)
-        label.SetFont(label.GetFont().Scale(2))
+        label = wx.StaticText(d, label=branding.APP_FULL_NAME)
+        label.SetFont(label.GetFont().Scale(1.6))
         vbox.Add(label, 0,
                  border=10,
                  flag=wx.ALIGN_CENTER | wx.ALL)
 
-        details = ('Python %s.%s.%s' % (pyver.major, pyver.minor, pyver.micro),
+        details = ('Version %s' % branding.APP_VERSION,
+                   'Based on CHIRP %s by Dan Smith and the CHIRP '
+                   'contributors' % CHIRP_VERSION,
+                   'Not affiliated with or supported by the CHIRP project',
+                   'Python %s.%s.%s' % (pyver.major, pyver.minor, pyver.micro),
                    'wxPython %s' % wx.version())
         for detail in details:
             label = wx.StaticText(d, label=detail)
@@ -2043,7 +2038,7 @@ class ChirpMain(wx.Frame):
                      flag=wx.ALIGN_CENTER)
 
         documentation_link = wx.adv.HyperlinkCtrl(
-            d, label=_('Click here for online documentation'),
+            d, label='CHIRP online documentation',
             url=('https://chirpmyradio.com/projects/chirp/wiki/Documentation'))
         vbox.Add(documentation_link, border=10, flag=wx.ALL | wx.ALIGN_CENTER)
 
@@ -2065,8 +2060,7 @@ GNU General Public License for more details."""
 
         license_link = wx.adv.HyperlinkCtrl(
             d, label=_('Click here for full license text'),
-            url=('https://www.chirpmyradio.com/projects/chirp/repository/'
-                 'github/revisions/master/entry/COPYING'))
+            url='https://www.gnu.org/licenses/gpl-3.0.html')
         vbox.Add(license_link, border=10, flag=wx.ALL | wx.ALIGN_CENTER)
 
         license_approved = CONF.get_bool('agreed_to_license', 'state')

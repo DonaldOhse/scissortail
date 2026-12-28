@@ -27,14 +27,17 @@ import sys
 import logging
 import argparse
 from . import platform
+from chirp import branding
 from chirp import CHIRP_VERSION
 
 
 def version_string():
-    args = (CHIRP_VERSION,
+    args = (branding.APP_FULL_NAME,
+            branding.APP_VERSION,
+            CHIRP_VERSION,
             platform.get_platform().os_version_string(),
             sys.version.split()[0])
-    return "CHIRP %s on %s (Python %s)" % args
+    return "%s %s (based on CHIRP %s) on %s (Python %s)" % args
 
 
 class VersionAction(argparse.Action):

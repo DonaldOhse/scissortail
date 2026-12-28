@@ -5,6 +5,7 @@ import logging
 import os
 import sys
 
+from chirp import branding
 from chirp import CHIRP_VERSION
 from chirp import directory
 from chirp import logger
@@ -29,18 +30,22 @@ def developer_mode(enabled=None):
 def maybe_install_desktop(args, parent):
     local = os.path.join(os.path.expanduser('~'), '.local')
     desktop_path = os.path.join(local, 'share',
-                                'applications', 'chirp.desktop')
+                                'applications', 'scissortail.desktop')
     with resources.as_file(
-            resources.files('chirp.share').joinpath('chirp.desktop')
+            resources.files('chirp.share').joinpath('scissortail.desktop')
     ) as desktop_src:
         with open(desktop_src) as f:
             desktop_content = f.readlines()
     with resources.as_file(
-            resources.files('chirp.share').joinpath('chirp.ico')) as p:
+            resources.files('chirp.share').joinpath('scissortail.png')) as p:
         icon_path = str(p)
 
     # If asked not to do this, always bail
     if args.install_desktop_app is False:
+        return
+
+    # The system package provides this for all users
+    if os.path.exists('/usr/share/applications/scissortail.desktop'):
         return
 
     # Already exists, don't prompt user
@@ -65,7 +70,7 @@ def maybe_install_desktop(args, parent):
     os.makedirs(os.path.dirname(desktop_path), exist_ok=True)
 
     # Try to run chirp by name from ~/.local/bin
-    exec_path = os.path.join(local, 'bin', 'chirp')
+    exec_path = os.path.join(local, 'bin', 'scissortail')
     if not os.path.exists(exec_path):
         # If that doesn't work, then just run it with our python via
         # module, which should always work
@@ -85,8 +90,7 @@ def maybe_install_desktop(args, parent):
 def chirpmain():
     global CONF
 
-    actions = ['upload', 'download', 'query_rr', 'query_mg',
-               'query_rb', 'query_dm', 'new']
+    actions = ['upload', 'download', 'query_rb', 'query_dm', 'new']
 
     parser = argparse.ArgumentParser()
     parser.add_argument("files", metavar="file", nargs='*',
@@ -144,10 +148,13 @@ def chirpmain():
         os.putenv('GDK_BACKEND', 'x11')
 
     import wx
+    # Do this before anything else takes a reference to GetTranslation
+    branding.install_translation(wx)
     # This must be imported before wx.App() to squelch warnings on startup
     # about duplicate "Windows bitmap file" handlers
     import wx.richtext
     app = wx.App()
+    app.SetClassName('scissortail')
     if args.force_language:
         force_lang = wx.Locale.FindLanguageInfo(args.force_language)
         if force_lang is None:
@@ -212,8 +219,8 @@ def chirpmain():
         from chirp.drivers import fake
         fake.register_fakes()
 
-    app.SetAppName('CHIRP')
-    mainwindow = main.ChirpMain(None, title='CHIRP')
+    app.SetAppName(branding.APP_NAME)
+    mainwindow = main.ChirpMain(None, title=branding.APP_FULL_NAME)
     mainwindow.Show()
 
     if args.module:
@@ -240,9 +247,6 @@ def chirpmain():
 
     if args.action:
         wx.CallAfter(getattr(mainwindow, '_menu_%s' % args.action), None)
-
-    report.check_for_updates(
-        lambda ver: wx.CallAfter(main.display_update_notice, ver))
 
     if sys.platform == 'linux':
         try:

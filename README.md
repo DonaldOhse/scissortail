@@ -1,10 +1,16 @@
-# CHIRP Project
+# Scissortail Radio Programmer
 
-For information please visit the __[CHIRP](https://www.chirpmyradio.com)__
-project main site.
+Free, open-source software for programming amateur and two-way radios.
 
-Contributors will want to review the [developer documentation](https://chirpmyradio.com/projects/chirp/wiki/Developers).
-New driver authors should review the collection of [driver notes](https://chirpmyradio.com/projects/chirp/wiki/DevelopersDriverNotes).
+Scissortail is a fork of [CHIRP](https://www.chirpmyradio.com) by Dan Smith
+and the CHIRP contributors, who wrote nearly all of this code. Scissortail is
+not affiliated with or supported by the CHIRP project, so please don't report
+Scissortail bugs there.
 
-When submitting PRs, please see [this file](.github/pull_request_template.md)
-for rules and guidelines.
+- License: GPL version 3, see `COPYING`
+- Based on: CHIRP 20261225 (git tag `upstream-20261225`)
+- Fork identity (name, version, links): `chirp/branding.py`
+- Build the Debian/Ubuntu package: `packaging/build-deb.sh`
+
+The Python package is still called `chirp` to keep upstream merges simple.
+Settings are kept in `~/.scissortail`, separate from CHIRP.

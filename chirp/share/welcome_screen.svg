@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 800 600">
+<rect width="800" height="600" fill="#fff"/>
+<svg x="310" y="70" width="180" height="180" viewBox="0 0 256 256"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17395c"/><stop offset="1" stop-color="#2f7596"/></linearGradient></defs>
+<rect x="8" y="8" width="240" height="240" rx="52" fill="url(#g)"/>
+<g fill="none" stroke="#ffd9a0" stroke-width="9" stroke-linecap="round">
+<path d="M196 44 A34 34 0 0 1 196 92"/><path d="M212 28 A57 57 0 0 1 212 108"/></g>
+<!-- tail streamers -->
+<path d="M104 134 C84 160 62 192 30 214 C58 206 92 182 122 148 Z" fill="#10202f"/>
+<path d="M112 138 C104 170 92 204 74 234 C100 212 122 182 130 148 Z" fill="#10202f"/>
+<path d="M108 138 C90 162 70 188 44 206 C72 192 98 170 116 146 Z" fill="#fff"/>
+<path d="M118 144 C112 172 102 198 88 219 C106 200 120 174 125 150 Z" fill="#fff"/>
+<!-- body -->
+<path d="M100 146 C100 112 122 78 150 62 C164 52 186 56 189 72 L206 78 L189 84 C188 116 160 146 124 156 C112 159 101 156 100 146 Z" fill="#eef2f5"/>
+<!-- salmon flank -->
+<path d="M126 155 C152 148 177 126 185 101 C168 112 142 122 126 155 Z" fill="#f2795b"/>
+<!-- wing -->
+<path d="M98 148 C98 116 118 92 146 88 C156 104 140 134 98 148 Z" fill="#33424f"/>
+<path d="M108 138 C122 130 134 118 141 103" fill="none" stroke="#93a5b3" stroke-width="4" stroke-linecap="round"/>
+<path d="M189 72 L208 78 L189 84 Z" fill="#10202f"/>
+<circle cx="174" cy="71" r="5" fill="#10202f"/></svg>
+<g text-anchor="middle" font-family="DejaVu Sans" fill="#17395c">
+<text x="400" y="315" font-size="50" font-weight="bold">Scissortail</text>
+<text x="400" y="355" font-size="25">Radio Programmer</text>
+<g fill="#222" font-size="21"><text x="400" y="425">Get started by either:</text>
+<text x="400" y="460">Opening a file (File menu)</text>
+<text x="400" y="492">Downloading from a radio (Radio menu)</text></g>
+<text x="400" y="560" font-size="15" fill="#555">Free and open source. Based on CHIRP.</text></g></svg>

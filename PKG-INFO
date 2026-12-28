@@ -1,0 +1,36 @@
+Metadata-Version: 2.4
+Name: chirp
+Version: 20261225
+Summary: A cross-platform cross-radio programming tool
+Author-email: Dan Smith <chirp@f.danplanet.com>, CHIRP Contributors <developers@lists.chirpmyradio.com>
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+License-File: COPYING
+Requires-Dist: pyserial
+Requires-Dist: requests
+Requires-Dist: yattag
+Requires-Dist: suds
+Requires-Dist: lark
+Requires-Dist: pywin32; platform_system == "Windows"
+Provides-Extra: wx
+Requires-Dist: wxPython==4.2.0; (platform_system != "Linux" and python_version < "3.14") and extra == "wx"
+Requires-Dist: wxPython<4.4; (platform_system != "Linux" and python_version >= "3.14") and extra == "wx"
+Provides-Extra: test
+Requires-Dist: pytest<8; extra == "test"
+Requires-Dist: pytest-xdist; extra == "test"
+Requires-Dist: pytest-html; extra == "test"
+Requires-Dist: pep8; extra == "test"
+Requires-Dist: pyyaml; extra == "test"
+Requires-Dist: ddt; extra == "test"
+Dynamic: license-file
+
+# CHIRP Project
+
+For information please visit the __[CHIRP](https://www.chirpmyradio.com)__
+project main site.
+
+Contributors will want to review the [developer documentation](https://chirpmyradio.com/projects/chirp/wiki/Developers).
+New driver authors should review the collection of [driver notes](https://chirpmyradio.com/projects/chirp/wiki/DevelopersDriverNotes).
+
+When submitting PRs, please see [this file](.github/pull_request_template.md)
+for rules and guidelines.

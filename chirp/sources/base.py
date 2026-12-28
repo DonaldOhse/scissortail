@@ -1,6 +1,7 @@
 import logging
 import sys
 
+from chirp import branding
 from chirp import CHIRP_VERSION
 from chirp import chirp_common
 from chirp import errors
@@ -9,8 +10,8 @@ LOG = logging.getLogger(__name__)
 # Seconds to wait for a server to connect or to send more data
 TIMEOUT = 30
 HEADERS = {
-    'User-Agent': 'CHIRP/%s Python %i.%i.%i %s' % (
-        CHIRP_VERSION,
+    'User-Agent': 'Scissortail/%s (based on CHIRP/%s) Python %i.%i.%i %s' % (
+        branding.APP_VERSION, CHIRP_VERSION,
         sys.version_info.major, sys.version_info.minor, sys.version_info.micro,
         sys.platform),
 }

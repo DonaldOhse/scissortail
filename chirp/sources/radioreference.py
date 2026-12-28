@@ -16,6 +16,7 @@
 import logging
 import threading
 
+from chirp import branding
 from chirp import chirp_common, errors
 from chirp.sources import base
 from chirp.wxui import config
@@ -72,7 +73,7 @@ class RadioReferenceRadio(base.NetworkResultRadio):
     VENDOR = "RadioReference"
 
     URL = "http://api.radioreference.com/soap2/?wsdl"
-    APPKEY = "46785108"
+    APPKEY = branding.RADIOREFERENCE_KEY
 
     def __init__(self):
         chirp_common.NetworkSourceRadio.__init__(self, None)

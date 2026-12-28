@@ -17,7 +17,6 @@ import functools
 import logging
 import requests
 import threading
-import uuid
 import platform
 
 try:
@@ -35,7 +34,6 @@ logging.getLogger('urllib3.connectionpool').setLevel(logging.INFO)
 SESSION = None
 DISABLED = False
 SEM = threading.Semaphore(2)
-BASE = 'http://chirpmyradio.com/report'
 
 
 def get_environment():
@@ -72,9 +70,7 @@ def ensure_session():
     if SESSION is None:
         SESSION = requests.Session()
         SESSION.headers = {
-            'User-Agent': 'CHIRP/%s' % CHIRP_VERSION,
-            'X-CHIRP-UUID': CONF.get('seat', 'state'),
-            'X-CHIRP-Environment': get_environment(),
+            'User-Agent': base.HEADERS['User-Agent'],
         }
         for k, v in SESSION.headers.items():
             base.HEADERS[k] = v
@@ -90,9 +86,6 @@ def with_session(fn):
         if not SEM.acquire(False):
             return
 
-        if not CONF.is_defined('seat', 'state'):
-            CONF.set('seat', str(uuid.uuid4()), 'state')
-
         ensure_session()
 
         t = ReportThread(functools.partial(fn, SESSION, *args, **kwargs))
@@ -101,19 +94,5 @@ def with_session(fn):
     return wrapper
 
 
-@with_session
-def check_for_updates(session, callback):
-    r = session.get('%s/latest' % BASE)
-    callback(r.json()['latest'])
-
-
-@with_session
-def report_model(session, rclass, op):
-    if CONF.get_bool('no_report', 'global', False):
-        return
-
-    session.post('%s/usage' % BASE,
-                 json={'vendor': rclass.VENDOR,
-                       'model': rclass.MODEL,
-                       'variant': rclass.VARIANT,
-                       'op': op})
+def report_model(rclass, op):
+    """Scissortail does not collect or send usage information"""

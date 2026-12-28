@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Scissortail Radio Programmer
+GenericName=Radio Programming Tool
+Comment=Program amateur and two-way radios
+Icon=scissortail
+Exec=scissortail %F
+Terminal=false
+Categories=Utility;HamRadio;
+Keywords=Hamradio;Programming;Handheld;Radio;Amateur;Programmer;
+StartupNotify=true
+StartupWMClass=scissortail
