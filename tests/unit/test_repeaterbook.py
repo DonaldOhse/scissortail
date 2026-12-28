@@ -363,4 +363,5 @@ class TestRepeaterbook(unittest.TestCase):
                 mock_get.assert_called_once_with(
                     mock.ANY,
                     headers=expected_headers,
+                    timeout=base.TIMEOUT,
                     stream=True)

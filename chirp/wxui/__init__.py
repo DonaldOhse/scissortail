@@ -28,6 +28,10 @@ def developer_mode(enabled=None):
 
 
 def maybe_install_desktop(args, parent):
+    # The system package provides this for all users
+    if os.path.exists('/usr/share/applications/scissortail.desktop'):
+        return
+
     local = os.path.join(os.path.expanduser('~'), '.local')
     desktop_path = os.path.join(local, 'share',
                                 'applications', 'scissortail.desktop')
@@ -42,10 +46,6 @@ def maybe_install_desktop(args, parent):
 
     # If asked not to do this, always bail
     if args.install_desktop_app is False:
-        return
-
-    # The system package provides this for all users
-    if os.path.exists('/usr/share/applications/scissortail.desktop'):
         return
 
     # Already exists, don't prompt user
