@@ -249,7 +249,7 @@ class CSVRadio(chirp_common.FileBackedRadio):
                               lineno)
                     continue
                 if mem.number is None:
-                    raise Exception("Invalid Location field" % lineno)
+                    raise Exception("Invalid Location field")
             except Exception as e:
                 LOG.error(_("Line %i: %s"), lineno, e)
                 self.errors.append("Line %i: %s" % (lineno, e))
