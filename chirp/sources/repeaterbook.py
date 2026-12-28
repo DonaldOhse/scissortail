@@ -141,7 +141,7 @@ class RepeaterBook(base.NetworkResultRadio):
             pass
         except Exception as e:
             LOG.exception('Failed to create %s: %s' % (db_dir, e))
-            status.set_fail(_('Internal error - check log'))
+            status.send_fail(_('Internal error - check log'))
             return
         data_file = os.path.join(db_dir, fn)
         try:
@@ -173,6 +173,7 @@ class RepeaterBook(base.NetworkResultRadio):
         try:
             r = requests.get('https://data.chirpmyradio.com/rb/%s.xz' % fn,
                              headers=headers,
+                             timeout=base.TIMEOUT,
                              stream=True)
         except requests.exceptions.RequestException as e:
             LOG.warning('Failed to fetch data from RepeaterBook: %s' % e)
@@ -181,6 +182,8 @@ class RepeaterBook(base.NetworkResultRadio):
                 # it since the server was not contactable
                 status.send_status(_('Using cached data'), 50)
                 return data_file
+            status.send_fail(_('Unable to query'))
+            return
         if r.status_code == 304:
             status.send_status(_('Using cached data'), 50)
             LOG.debug('Server reports no changes so marking our cache '
@@ -205,11 +208,20 @@ class RepeaterBook(base.NetworkResultRadio):
         counter = 0
         data = b''
         decomp = lzma.LZMADecompressor(format=lzma.FORMAT_XZ)
-        for chunk in r.iter_content(chunk_size=chunk_size):
-            chunk = decomp.decompress(chunk)
-            data += chunk
-            counter += len(chunk)
-            status.send_status(_('Downloading'), counter / probable_end * 50)
+        try:
+            for chunk in r.iter_content(chunk_size=chunk_size):
+                chunk = decomp.decompress(chunk)
+                data += chunk
+                counter += len(chunk)
+                status.send_status(_('Downloading'),
+                                   counter / probable_end * 50)
+        except (requests.exceptions.RequestException, lzma.LZMAError) as e:
+            LOG.warning('Failed to download RepeaterBook data: %s', e)
+            if modified:
+                status.send_status(_('Using cached data'), 50)
+                return data_file
+            status.send_fail(_('Unable to query'))
+            return
 
         try:
             results = json.loads(data)
@@ -364,8 +376,9 @@ class RepeaterBook(base.NetworkResultRadio):
                 return 0
             coords = item_coordinates(item)
             if not coords:
-                # Invalid or missing coordinates
-                return 0
+                # Invalid or missing coordinates, so we can't say how far
+                # away it is. Sort it after everything we can.
+                return math.inf
             return distance(lat, lon, *coords)
 
         def match(item):

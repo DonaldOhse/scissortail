@@ -38,6 +38,7 @@ class PrzemiennikiEu(base.NetworkResultRadio):
         try:
             r = requests.get('https://przemienniki.eu/eksport-danych/chirp/',
                              headers=base.HEADERS,
+                             timeout=base.TIMEOUT,
                              params=params,
                              stream=True)
             r.raise_for_status()

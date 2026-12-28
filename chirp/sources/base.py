@@ -6,6 +6,8 @@ from chirp import chirp_common
 from chirp import errors
 
 LOG = logging.getLogger(__name__)
+# Seconds to wait for a server to connect or to send more data
+TIMEOUT = 30
 HEADERS = {
     'User-Agent': 'CHIRP/%s Python %i.%i.%i %s' % (
         CHIRP_VERSION,

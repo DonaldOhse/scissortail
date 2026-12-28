@@ -41,6 +41,7 @@ class DMRMARCRadio(base.NetworkResultRadio):
         try:
             r = requests.get('https://radioid.net/api/dmr/repeater/',
                              headers=base.HEADERS,
+                             timeout=base.TIMEOUT,
                              params={'city': params['city'],
                                      'state': params['state'],
                                      'country': params['country']})

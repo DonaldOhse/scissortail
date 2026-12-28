@@ -40,6 +40,7 @@ class PrzemiennikiNet(base.NetworkResultRadio):
         try:
             r = requests.get('http://przemienniki.net/export/chirp.csv',
                              headers=base.HEADERS,
+                             timeout=base.TIMEOUT,
                              params=params,
                              stream=True)
             r.raise_for_status()
