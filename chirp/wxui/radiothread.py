@@ -57,7 +57,10 @@ class RadioJob:
 
     def __lt__(self, job):
         # Prioritize jobs with lower scores and jobs submitted before us
-        return self.score < job.score or self.jobnumber < job.jobnumber
+        # This must be a consistent ordering or the queue will deliver jobs
+        # (including memory writes) out of order.
+        return ((self.score, self.jobnumber) <
+                (job.score, job.jobnumber))
 
     def __repr__(self):
         return '<%s@%i>%s(%s,%s)=%r' % (
