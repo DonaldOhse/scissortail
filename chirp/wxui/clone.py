@@ -521,9 +521,6 @@ class ChirpCloneDialog(wx.Dialog):
 
         if not self.ports:
             LOG.warning('No ports available; action will be disabled')
-        okay_btn = self.FindWindowById(self.GetAffirmativeId())
-        okay_btn.Enable(bool(self.ports))
-
         self._port.SetItems([x[1] for x in self.ports] +
                             [CUSTOM, HELPME])
         for device, name in self.ports:
@@ -533,11 +530,21 @@ class ChirpCloneDialog(wx.Dialog):
         else:
             if self.ports:
                 port = self.ports[0]
-                self._port.SetStringSelection(port[0])
+                self._port.SetStringSelection(port[1])
             else:
                 port = '(no ports available)'
             LOG.warning('Last port %r is unavailable, defaulting to %s',
                         select, port)
+        self._update_okay()
+
+    def _model_selected(self):
+        """Nothing is selected until the user has chosen a radio once"""
+        model = getattr(self, '_model', None)
+        return model is not None and model.GetSelection() != wx.NOT_FOUND
+
+    def _update_okay(self):
+        self.FindWindowById(self.GetAffirmativeId()).Enable(
+            bool(self.ports) and self._model_selected())
 
     def get_selected_port(self):
         selected = self._port.GetStringSelection()
@@ -587,7 +594,8 @@ class ChirpCloneDialog(wx.Dialog):
                 _('USB Port Finder'), parent=self)
         else:
             wx.MessageBox(
-                _('More than one port found: %s') % ', '.join(changed),
+                _('More than one port found: %s') % ', '.join(
+                    sorted(port_label(port) for port in changed)),
                 _('USB Port Finder'), parent=self)
             self.set_ports(after)
             return
@@ -644,7 +652,7 @@ class ChirpCloneDialog(wx.Dialog):
             okay_btn.Enable(False)
             return
         self._persist_choices()
-        okay_btn.Enable(True)
+        self._update_okay()
 
     def _select_vendor(self, vendor):
         display_models = []
@@ -682,11 +690,14 @@ class ChirpCloneDialog(wx.Dialog):
             listbox = [x for x in d.GetChildren()
                        if isinstance(x, wx.ListBox)][0]
             idx = listbox.GetSelection()
+            if idx == wx.NOT_FOUND:
+                return
             listbox.Delete(idx)
             del recent_strs[idx]
             del recent[idx]
             CONF.set('recent_models', ';'.join(recent), 'state')
-            listbox.SetSelection(max(0, idx - 1))
+            if recent:
+                listbox.SetSelection(max(0, idx - 1))
 
         always = wx.CheckBox(panel, label=_('Always start with recent list'))
         always.SetValue(CONF.get_bool('always_start_recent', 'state'))
@@ -710,16 +721,19 @@ class ChirpCloneDialog(wx.Dialog):
         self._select_vendor(event.GetString())
         self._persist_choices()
         self._select_port_for_model()
+        self._update_okay()
 
     def _selected_model(self, event):
         self._persist_choices()
         self._select_port_for_model()
+        self._update_okay()
 
     def select_vendor_model(self, vendor, model):
         self._vendor.SetSelection(self._vendor.GetItems().index(vendor))
         self._select_vendor(vendor)
         self._model.SetSelection(self._model_choices.index(model))
         self._select_port_for_model()
+        self._update_okay()
 
     def _select_port_for_model(self):
         vendor = self._vendor.GetStringSelection()
@@ -907,10 +921,12 @@ class ChirpDownloadDialog(ChirpCloneDialog):
 
     def _persist_choices(self):
         # On download, persist the selections from the actual UI boxes
+        CONF.set('last_port', self.get_selected_port(), 'state')
+        if not self._model_selected():
+            return
         CONF.set('last_vendor', self._vendor.GetStringSelection(), 'state')
         CONF.set('last_model', self._model_choices[self._model.GetSelection()],
                  'state')
-        CONF.set('last_port', self.get_selected_port(), 'state')
         recent = CONF.get('recent_models', 'state')
         if recent:
             recent = recent.split(';')

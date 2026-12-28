@@ -12,7 +12,7 @@ chirp/__init__.py is still the upstream version we are based on.
 
 APP_NAME = 'Scissortail'
 APP_FULL_NAME = 'Scissortail Radio Programmer'
-APP_VERSION = '0.1.0~test1'
+APP_VERSION = '0.1.0~test2'
 
 # Where users report bugs. The menu item is hidden until this is set.
 BUG_URL = ''
