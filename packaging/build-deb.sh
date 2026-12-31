@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the Scissortail .deb. Needs only dpkg-deb and python3.
+# Build the Scissortail .deb. Needs dpkg-deb and gettext.
 # Usage: packaging/build-deb.sh [output directory]
 set -eu
 umask 022
@@ -16,6 +16,15 @@ mkdir -p "$LIB" "$ROOT/usr/bin" "$ROOT/DEBIAN" "$ROOT/usr/share/applications" \
     "$ROOT/usr/share/icons/hicolor/scalable/apps" "$ROOT/usr/share/doc/$PKG"
 cp -r chirp "$LIB/"
 find "$LIB" -name __pycache__ -prune -exec rm -rf {} +
+# Compile translations that were not already compiled (needs gettext)
+for po in chirp/locale/*.po; do
+    lang=$(basename "$po" .po)
+    mo="$LIB/chirp/locale/$lang/LC_MESSAGES/CHIRP.mo"
+    if [ ! -f "$mo" ]; then
+        mkdir -p "$(dirname "$mo")"
+        msgfmt -o "$mo" "$po"
+    fi
+done
 # Translation sources and build files are not needed at runtime
 find "$LIB/chirp/locale" -type f ! -name '*.mo' -delete
 mv "$LIB/chirp/share/scissortail.desktop" "$ROOT/usr/share/applications/"
