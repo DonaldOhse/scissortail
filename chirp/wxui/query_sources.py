@@ -28,6 +28,7 @@ from chirp.sources import base
 from chirp.sources import dmrmarc
 from chirp.sources import radioreference
 from chirp.sources import repeaterbook
+from chirp.sources import orsi
 from chirp.sources import przemienniki_net
 from chirp.sources import przemienniki_eu
 from chirp.sources import mapy73pl
@@ -621,6 +622,97 @@ class DMRMARCQueryDialog(QuerySourceDialog):
         return {'city': CONF.get('city', 'dmrmarc'),
                 'state': CONF.get('state', 'dmrmarc'),
                 'country': CONF.get('country', 'dmrmarc')}
+
+
+class ORSIQueryDialog(QuerySourceDialog):
+    NAME = 'ORSI'
+    _section = 'orsi'
+
+    def get_info(self):
+        return ('Operational repeaters in Oklahoma, from the\n'
+                'Oklahoma Repeater Society coordination list.')
+
+    def get_link(self):
+        return 'https://w5dro.com/repeater_coord/'
+
+    def _add_grid(self, grid, label, widget):
+        grid.Add(wx.StaticText(widget.GetParent(), label=label),
+                 border=20, flag=wx.ALIGN_CENTER | wx.RIGHT | wx.LEFT)
+        grid.Add(widget, 1, border=20, flag=wx.EXPAND | wx.RIGHT | wx.LEFT)
+
+    def build(self):
+        vbox = wx.BoxSizer(wx.VERTICAL)
+        self.SetSizer(vbox)
+        panel = wx.Panel(self)
+        vbox.Add(panel, 1, flag=wx.EXPAND | wx.ALL, border=20)
+        grid = wx.FlexGridSizer(2, 5, 0)
+        grid.AddGrowableCol(1)
+        panel.SetSizer(grid)
+
+        self._district = wx.Choice(panel,
+                                   choices=[_('All')] + orsi.DISTRICTS)
+        prev = CONF.get('district', self._section)
+        if prev in orsi.DISTRICTS:
+            self._district.SetStringSelection(prev)
+        else:
+            self._district.SetSelection(0)
+        self._add_grid(grid, 'District', self._district)
+
+        # The location is shared with the other sources
+        self._lat = wx.TextCtrl(panel,
+                                value=CONF.get('lat', 'repeaterbook') or '',
+                                validator=LatValidator())
+        self._lat.SetHint('Optional: 35.4676')
+        self._lon = wx.TextCtrl(panel,
+                                value=CONF.get('lon', 'repeaterbook') or '',
+                                validator=LonValidator())
+        self._lon.SetHint('Optional: -97.5164')
+        for widget in (self._lat, self._lon):
+            widget.SetToolTip(_('If set, sort results by distance from '
+                                'these coordinates'))
+        self._add_grid(grid, _('Latitude'), self._lat)
+        self._add_grid(grid, _('Longitude'), self._lon)
+
+        self._unit = get_system_distance_unit()
+        unit = 'mi' if self._unit == 'mi' else 'km'
+        self._dist = wx.TextCtrl(panel,
+                                 value=CONF.get('dist', self._section) or '',
+                                 validator=DistValidator())
+        self._dist.SetHint(_('Optional: 100'))
+        self._dist.SetToolTip(
+            _('Limit results to this distance (%s) from coordinates') % unit)
+        self._add_grid(grid, _('Distance (%s)') % unit, self._dist)
+
+        self._analog = wx.CheckBox(panel, label='Analog FM only')
+        self._analog.SetValue(CONF.get_bool('analog_only', self._section))
+        self._analog.SetToolTip('Leave out repeaters that only work with '
+                                'digital radios')
+        self._add_grid(grid, _('Limit Modes'), self._analog)
+        return vbox
+
+    def do_query(self):
+        district = self._district.GetStringSelection()
+        CONF.set('district', district if district in orsi.DISTRICTS else '',
+                 self._section)
+        CONF.set('lat', self._lat.GetValue(), 'repeaterbook')
+        CONF.set('lon', self._lon.GetValue(), 'repeaterbook')
+        CONF.set('dist', self._dist.GetValue(), self._section)
+        CONF.set_bool('analog_only', self._analog.IsChecked(), self._section)
+        self.result_radio = orsi.ORSI()
+        super().do_query()
+
+    def get_params(self):
+        dist = CONF.get('dist', self._section) or ''
+        if dist:
+            dist = repeaterbook.convert_distance(float(dist), self._unit,
+                                                 'km')
+        return {
+            'district': CONF.get('district', self._section),
+            'lat': CONF.get('lat', 'repeaterbook'),
+            'lon': CONF.get('lon', 'repeaterbook'),
+            'dist': dist,
+            'analog_only': CONF.get_bool('analog_only', self._section),
+        }
 
 
 class PrzemiennikiNetQueryDialog(QuerySourceDialog):

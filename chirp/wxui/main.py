@@ -1000,6 +1000,11 @@ class ChirpMain(wx.Frame):
             self.Bind(wx.EVT_MENU, self._menu_query_rr, query_rr_item)
             source_menu.Append(query_rr_item)
 
+        query_orsi_item = wx.MenuItem(source_menu, wx.NewId(),
+                                      'ORSI (Oklahoma)')
+        self.Bind(wx.EVT_MENU, self._menu_query_orsi, query_orsi_item)
+        source_menu.Append(query_orsi_item)
+
         query_rb_item = wx.MenuItem(source_menu, wx.NewId(), 'RepeaterBook')
         query_rb_item.SetAccel(wx.AcceleratorEntry(updownmod, ord('B')))
         self.Bind(wx.EVT_MENU, self._menu_query_rb, query_rb_item)
@@ -2215,6 +2220,9 @@ GNU General Public License for more details."""
 
     def _menu_query_rr(self, event):
         self._do_network_query(query_sources.RRQueryDialog)
+
+    def _menu_query_orsi(self, event):
+        self._do_network_query(query_sources.ORSIQueryDialog)
 
     def _menu_query_rb(self, event):
         self._do_network_query(query_sources.RepeaterBookQueryDialog)
