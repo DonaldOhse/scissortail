@@ -301,7 +301,7 @@ class KenwoodTK3312Radio(chirp_common.CloneModeRadio):
         mem.skip = '' if record.scan_add else 'S'
         # Only wide, high power channels have been seen so far. These bits
         # are set on all of them.
-        if (record.unknown11_1, record.unknown11_2 & 0x01) == (1, 1):
+        if record.unknown11_1 & 1 and record.unknown11_2 & 1:
             mem.mode = 'FM'
             mem.power = POWER_LEVELS[0]
         else:
