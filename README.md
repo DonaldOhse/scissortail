@@ -5,7 +5,8 @@ Free, open-source software for programming amateur and two-way radios.
 Scissortail is a fork of [CHIRP](https://www.chirpmyradio.com) by Dan Smith
 and the CHIRP contributors, who wrote nearly all of this code. Scissortail is
 not affiliated with or supported by the CHIRP project, so please don't report
-Scissortail bugs there.
+Scissortail bugs there. Report them in
+[Scissortail's issues](https://github.com/DonaldOhse/scissortail/issues) instead.
 
 Modified from CHIRP 20261225 by the Scissortail project, December 2026.
 

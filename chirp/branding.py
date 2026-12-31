@@ -12,12 +12,12 @@ chirp/__init__.py is still the upstream version we are based on.
 
 APP_NAME = 'Scissortail'
 APP_FULL_NAME = 'Scissortail Radio Programmer'
-APP_VERSION = '0.1.0~test5'
+APP_VERSION = '0.1.0~test6'
 MODIFIED_NOTICE = ('Modified from CHIRP 20261225 by the Scissortail project, '
                    'December 2026')
 
 # Where users report bugs. The menu item is hidden until this is set.
-BUG_URL = ''
+BUG_URL = 'https://github.com/DonaldOhse/scissortail/issues'
 
 # RadioReference issues keys per application. The menu item is hidden until
 # Scissortail has its own.

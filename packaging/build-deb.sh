@@ -65,6 +65,7 @@ Section: hamradio
 Priority: optional
 Architecture: all
 Maintainer: W5DRO <donald@w5dro.com>
+Homepage: https://github.com/DonaldOhse/scissortail
 Installed-Size: $(du -sk "$ROOT/usr" | cut -f1)
 Depends: python3 (>= 3.10), python3-wxgtk4.0, python3-serial, python3-requests, python3-yattag, python3-suds, python3-lark
 Description: Program amateur and two-way radios
