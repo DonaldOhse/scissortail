@@ -2028,6 +2028,7 @@ class ChirpMain(wx.Frame):
         details = ('Version %s' % branding.APP_VERSION,
                    'Based on CHIRP %s by Dan Smith and the CHIRP '
                    'contributors' % CHIRP_VERSION,
+                   branding.MODIFIED_NOTICE,
                    'Not affiliated with or supported by the CHIRP project',
                    'Python %s.%s.%s' % (pyver.major, pyver.minor, pyver.micro),
                    'wxPython %s' % wx.version())

@@ -7,6 +7,8 @@ and the CHIRP contributors, who wrote nearly all of this code. Scissortail is
 not affiliated with or supported by the CHIRP project, so please don't report
 Scissortail bugs there.
 
+Modified from CHIRP 20261225 by the Scissortail project, December 2026.
+
 - License: GPL version 3, see `COPYING`
 - Based on: CHIRP 20261225 (git tag `upstream-20261225`)
 - Fork identity (name, version, links): `chirp/branding.py`

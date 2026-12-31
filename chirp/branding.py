@@ -12,7 +12,9 @@ chirp/__init__.py is still the upstream version we are based on.
 
 APP_NAME = 'Scissortail'
 APP_FULL_NAME = 'Scissortail Radio Programmer'
-APP_VERSION = '0.1.0~test2'
+APP_VERSION = '0.1.0~test3'
+MODIFIED_NOTICE = ('Modified from CHIRP 20261225 by the Scissortail project, '
+                   'December 2026')
 
 # Where users report bugs. The menu item is hidden until this is set.
 BUG_URL = ''
@@ -28,7 +30,7 @@ def rebrand(text):
     This lets us keep using the upstream translations. Text that is really
     about the CHIRP project or its website is left alone.
     """
-    if 'chirpmyradio' in text.lower():
+    if 'chirpmyradio' in text.lower() or 'CHIRP website' in text:
         return text
     return text.replace('CHIRP', APP_NAME)
 
