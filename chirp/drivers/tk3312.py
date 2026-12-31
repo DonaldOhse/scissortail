@@ -1,5 +1,3 @@
-# This file is part of Scissortail Radio Programmer, a fork of CHIRP.
-#
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, either version 3 of the License, or
@@ -61,8 +59,8 @@ struct {
   u8 zone;
   lbcd rxfreq[4];
   lbcd txfreq[4];
-  u8 unknown0A;
-  u8 unknown0B;
+  u8 rxstep;
+  u8 txstep;
   ul16 rxtone;
   ul16 txtone;
   u8 opt_signaling:2,  // 0b11 is MDC-1200, 0b00 is none
@@ -111,6 +109,10 @@ EMPTY_RECORD = (b'\xff' * 16 + b'\x00\x31\x00\x00' + b'\xff' * 8 +
 # in use, so stick to it.
 KEY_MAGIC = 0xAB
 KEY = 0xEA
+
+# The only step seen so far, on channels at multiples of 12.5 kHz. The
+# TK-3140 uses the same value for this step.
+STEP_6K25 = 2
 
 POWER_LEVELS = [chirp_common.PowerLevel('High', watts=5),
                 chirp_common.PowerLevel('Low', watts=1)]
@@ -306,16 +308,6 @@ class KenwoodTK3312Radio(chirp_common.CloneModeRadio):
     _zone = None
 
     @classmethod
-    def get_prompts(cls):
-        rp = chirp_common.RadioPrompts()
-        rp.experimental = (
-            'This driver is new. It backs up the radio before each upload '
-            'and checks it afterward, but keep your own backup from the '
-            'Kenwood software too. Do not unplug the cable or cancel during '
-            'an upload.')
-        return rp
-
-    @classmethod
     def match_model(cls, filedata, filename):
         return (filename.lower().endswith('.dat') and
                 filedata.startswith(b'KPG134D') and
@@ -369,7 +361,10 @@ class KenwoodTK3312Radio(chirp_common.CloneModeRadio):
         rf.valid_modes = ['FM', 'NFM']
         rf.valid_duplexes = ['', '-', '+', 'split']
         rf.valid_tmodes = ['', 'Tone', 'TSQL', 'DTCS', 'Cross']
-        rf.valid_cross_modes = list(chirp_common.CROSS_MODES)
+        # 'Tone->' is the same as the 'Tone' mode
+        rf.valid_cross_modes = [m for m in chirp_common.CROSS_MODES
+                                if m != 'Tone->']
+        rf.can_odd_split = True
         rf.valid_name_length = 8
         rf.valid_skips = ['', 'S']
         rf.valid_power_levels = POWER_LEVELS
@@ -381,8 +376,9 @@ class KenwoodTK3312Radio(chirp_common.CloneModeRadio):
         rf.has_ctone = True
         rf.has_settings = False
         rf.has_tuning_step = False
-        # validate_memory() narrows this to multiples of 12.5 kHz
-        rf.valid_tuning_steps = [5.0, 12.5]
+        # Frequencies are checked in validate_memory()
+        rf.has_nostep_tuning = True
+        rf.valid_tuning_steps = [6.25, 12.5]
         return rf
 
     def _used(self):
@@ -452,9 +448,9 @@ class KenwoodTK3312Radio(chirp_common.CloneModeRadio):
                 tx = mem.offset
             elif mem.duplex in ('+', '-'):
                 tx += int(mem.duplex + '1') * mem.offset
-            if mem.freq % 12500 or tx % 12500:
+            if mem.freq % 6250 or tx % 6250:
                 msgs.append(chirp_common.ValidationError(
-                    'Frequencies must be a multiple of 12.5 kHz'))
+                    'Frequencies must be a multiple of 6.25 kHz'))
             if not any(lo <= tx < hi for lo, hi in self.VALID_BANDS):
                 msgs.append(chirp_common.ValidationError(
                     'Transmit frequency is out of range'))
@@ -540,8 +536,8 @@ class KenwoodTK3312Radio(chirp_common.CloneModeRadio):
             record.set_raw(EMPTY_RECORD)
             record.channel = mem.number
             record.zone = self._zone
-            record.unknown0A = 2
-            record.unknown0B = 2
+            record.rxstep = STEP_6K25
+            record.txstep = STEP_6K25
         tx = mem.freq
         if mem.duplex == 'split':
             tx = mem.offset

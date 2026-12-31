@@ -255,6 +255,8 @@ class TestTK3312(base.BaseTest):
         self.assertEqual([], zone.validate_memory(mem))
         mem.freq = 450505000
         self.assertTrue(zone.validate_memory(mem))
+        mem.freq = 462562500
+        self.assertEqual([], zone.validate_memory(mem))
         mem.freq = 518000000
         self.assertTrue(zone.validate_memory(mem))
 
