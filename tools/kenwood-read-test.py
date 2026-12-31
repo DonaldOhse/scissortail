@@ -5,6 +5,8 @@ Asks the radio to identify itself and to send its memory, using the same
 read commands as the existing Scissortail/CHIRP Kenwood drivers. It never
 sends a write command. It saves one .zip to send back for driver work.
 
+Version 2
+
   python3 kenwood-read-test.py                 list serial ports
   python3 kenwood-read-test.py /dev/ttyUSB0    read the radio
 
@@ -53,6 +55,17 @@ class Link:
         if self.echo:
             self.port.read(len(data))
 
+    def listen(self, limit=600):
+        """Read everything the radio has to say until it goes quiet"""
+        data = b''
+        while len(data) < limit:
+            more = self.port.read(1)
+            if not more:
+                break
+            data += more
+        self.log.append('RADIO < ' + (data.hex(' ') or '(nothing)'))
+        return data
+
     def read(self, count):
         data = self.port.read(count)
         self.log.append('RADIO < ' + (data.hex(' ') or '(nothing)'))
@@ -79,32 +92,47 @@ def handshake(link, parity):
         return None
     link.send(b'\x02')
     ident = link.read(8)
-    link.send(ACK)
-    if len(ident) != 8 or link.read(1) != ACK:
+    if len(ident) != 8:
         return None
     return ident, fast
 
 
+def greet(link, polite):
+    """Confirm the ident. Some radios say more here than a plain OK"""
+    link.send(ACK)
+    answer = link.listen()
+    if answer == ACK:
+        return
+    link.note('extra greeting from the radio')
+    for _try in range(3 if polite else 0):
+        if not answer or answer.endswith(ACK):
+            break
+        link.send(ACK)
+        answer = link.listen()
+
+
 def acknowledge(link):
     link.send(ACK)
-    if link.read(1) != ACK:
-        raise Stop('radio did not confirm the last block')
+    answer = link.read(1)
+    if answer != ACK:
+        link.note('unusual confirmation')
+        if answer:
+            link.listen()
 
 
-def read_blocks(link, progress):
-    """Read 256-byte blocks by number. Returns None if not supported"""
-    out = b''
+def read_blocks(link, data, progress):
+    """Read 256-byte blocks by number. Returns False if not supported"""
     for block in range(MAX_BLOCKS):
         link.send(b'R' + struct.pack('>H', block))
         kind = link.read(1)
         if not kind and not block:
-            return None
+            return False
         if kind == b'Z':
             # A blank block: one fill byte (or checksum) follows
             fill = link.read(1)
             if len(fill) != 1:
                 raise Stop('incomplete blank block %02x' % block)
-            chunk = b'\xff' * 256 if fill == b'\0' else fill * 256
+            data += b'\xff' * 256 if fill == b'\0' else fill * 256
         elif kind == b'W':
             chunk = link.read(256)
             check = link.read(1)
@@ -112,18 +140,19 @@ def read_blocks(link, progress):
                 raise Stop('incomplete block %02x' % block)
             if sum(chunk) % 256 != check[0]:
                 raise Stop('bad checksum in block %02x' % block)
+            data += chunk
         else:
-            link.note('radio stopped answering at block %02x' % block)
+            if kind:
+                link.listen()
+            link.note('no more blocks at %02x' % block)
             break
-        out += chunk
         acknowledge(link)
-        progress(len(out))
-    return out
+        progress(len(data))
+    return True
 
 
-def read_small(link, progress):
+def read_small(link, data, progress):
     """Read 8 bytes at a time by address, finishing the pending request"""
-    out = b''
     for addr in range(0, 0x8000, 8):
         if addr:
             link.send(b'R' + struct.pack('>HB', addr, 8))
@@ -132,48 +161,59 @@ def read_small(link, progress):
             link.raw_send(b'\x08')
         head = link.read(4)
         if head != b'W' + struct.pack('>HB', addr, 8):
-            link.note('radio stopped answering at %04x' % addr)
+            link.listen()
+            link.note('no more data at %04x' % addr)
             break
         chunk = link.read(8)
         if len(chunk) != 8:
             raise Stop('incomplete data at %04x' % addr)
-        out += chunk
+        data += chunk
         acknowledge(link)
-        progress(len(out))
-    return out
+        progress(len(data))
 
 
-def capture(link, progress=lambda n: None):
-    """Returns (ident, data, problem)"""
-    found = None
+def connect(link):
     for parity in ('N', 'E'):
         for _try in range(2):
             found = handshake(link, parity)
             if found:
-                break
+                return found + (parity,)
             time.sleep(0.5)
-        if found:
+    return None
+
+
+def capture(link, progress=lambda n: None, restart=lambda: None):
+    """Returns (ident, data, problem)"""
+    ident, data, problem = b'', bytearray(), ''
+    for polite in (True, False):
+        if not polite:
+            restart()
+            link.note('second try, without the extra confirmations')
+        found = connect(link)
+        if not found:
+            if not ident:
+                return b'', b'', 'The radio did not identify itself.'
             break
-    if not found:
-        return b'', b'', 'The radio did not answer.'
-    ident, fast = found
-    data, problem = b'', ''
-    try:
-        if parity == 'N' and not fast:
-            link.send(b'P')
-            if link.read(10):
-                acknowledge(link)
-        data = read_blocks(link, progress)
-        if data is None:
-            data = read_small(link, progress)
-        if not data:
-            problem = 'The radio identified itself but sent no memory.'
-    except Stop as e:
-        problem = 'Stopped early: %s.' % e
-    finally:
-        link.send(b'E')
-        link.read(1)
-    return ident, data or b'', problem
+        ident, fast, parity = found
+        problem = ''
+        try:
+            greet(link, polite)
+            if parity == 'N' and not fast:
+                link.send(b'P')
+                if link.read(10):
+                    acknowledge(link)
+            if not read_blocks(link, data, progress):
+                read_small(link, data, progress)
+        except Stop as e:
+            problem = 'Stopped early: %s.' % e
+        finally:
+            link.send(b'E')
+            link.listen()
+        if data:
+            break
+        problem = problem or ('The radio identified itself but sent no '
+                              'memory.')
+    return ident, bytes(data), problem
 
 
 def main():
@@ -192,6 +232,7 @@ def main():
     try:
         port = serial.Serial(sys.argv[1], 9600, stopbits=2, timeout=1,
                              write_timeout=2)
+        port.reset_input_buffer()
     except (serial.SerialException, OSError) as e:
         sys.exit('Could not open %s: %s' % (sys.argv[1], e))
     link = Link(port)
@@ -200,8 +241,12 @@ def main():
     def progress(count):
         print('\r  %i bytes' % count, end='', flush=True)
 
+    def restart():
+        input('No memory yet. Turn the radio off and on, wait until it is '
+              'ready,\nthen press Enter for one more try... ')
+
     try:
-        ident, data, problem = capture(link, progress)
+        ident, data, problem = capture(link, progress, restart)
     except (serial.SerialException, OSError) as e:
         ident, data, problem = b'', b'', 'Cable problem: %s' % e
     port.close()
@@ -216,6 +261,10 @@ def main():
         z.writestr('log.txt', 'ident %s\n%s\n%s\n' % (
             ident.hex(' '), problem, '\n'.join(link.log)))
         z.writestr('memory.bin', data)
+    if not data:
+        print('\nPlease send these lines too:')
+        print('\n'.join(link.log))
+        print()
     print('Saved %s. Turn the radio off and on again.' % name)
 
 
