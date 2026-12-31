@@ -27,6 +27,7 @@ for po in chirp/locale/*.po; do
 done
 # Translation sources and build files are not needed at runtime
 find "$LIB/chirp/locale" -type f ! -name '*.mo' -delete
+find "$LIB" -name '*.xcf' -delete
 mv "$LIB/chirp/share/scissortail.desktop" "$ROOT/usr/share/applications/"
 cp chirp/share/scissortail.png "$ROOT/usr/share/icons/hicolor/256x256/apps/"
 cp chirp/share/scissortail.svg "$ROOT/usr/share/icons/hicolor/scalable/apps/"
