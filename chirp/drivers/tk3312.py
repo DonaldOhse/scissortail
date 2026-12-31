@@ -9,24 +9,37 @@
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 # GNU General Public License for more details.
-"""Kenwood TK-3312 (KPG-134D). Download only for now.
+"""Kenwood TK-3312 (KPG-134D)
 
 Worked out from a recording of the serial traffic of a TK-3312 K.
 """
+import datetime
 import logging
+import os
 import struct
+import time
 
 from chirp import bitwise
 from chirp import chirp_common
 from chirp import directory
 from chirp import errors
 from chirp import memmap
+from chirp import platform
 
 LOG = logging.getLogger(__name__)
 
 MEM_FORMAT = """
-#seekto 0x1640;
-char model[12];
+#seekto 0x2560;
+lbit scan_bits[128];  // by position in index
+
+#seekto 0x2580;
+struct {
+  u8 unknown;
+  struct {
+    u8 zone;
+    u8 channel;
+  } channels[2];
+} special;
 
 #seekto 0x2680;
 struct {
@@ -35,6 +48,12 @@ struct {
   u8 zone_index;
   u8 record;
 } index[128];
+
+#seekto 0x2A70;
+struct {
+  u8 count;
+  u8 unknown;
+} zoneinfo[128];  // by zone_index
 
 #seekto 0x2C70;
 struct {
@@ -48,13 +67,21 @@ struct {
   ul16 txtone;
   u8 opt_signaling:2,  // 0b11 is MDC-1200, 0b00 is none
      unknown10:6;
-  u8 unknown11_1:3,
+  u8 unknown11_1:2,
+     wide:1,
      scan_add:1,
-     unknown11_2:4;
+     unknown11_2:3,
+     highpower:1;
   u8 unknown12[2];
   char name[8];
   u8 unknown1C[4];
 } memory[128];
+
+#seekto 0x4D00;
+struct {
+  u8 count;
+  u8 position[128];  // in index
+} scanlist;
 
 #seekto 0x5440;
 struct {
@@ -68,6 +95,16 @@ BLOCK_SIZE = 0x80
 DAT_HEADER_SIZE = 0x41
 DAT_IMAGE_SIZE = 0x63E0
 PASSWORD_ADDR = 0x13B0
+# Model, serial number and ident
+IDENTITY = slice(0x1640, 0x1668)
+# What the Kenwood software writes. The gaps hold things like the identity
+# and what looks like tuning data, so stay out of them.
+WRITE_RANGES = [(0x0040, 0x1040), (0x1190, 0x1210), (0x1340, 0x1640),
+                (0x1660, 0x1680), (0x1690, 0x16C0), (0x16C0, 0x4BB0),
+                (0x4C00, 0x63E0)]
+WRITE_SIZE = 0x40
+EMPTY_RECORD = (b'\xff' * 16 + b'\x00\x31\x00\x00' + b'\xff' * 8 +
+                b'\x00\x0f\xff\xff')
 
 # After the greeting, both sides XOR everything with a key that the PC picks.
 # The PC announces it XORed with this value. Any key works; this one was seen
@@ -75,7 +112,8 @@ PASSWORD_ADDR = 0x13B0
 KEY_MAGIC = 0xAB
 KEY = 0xEA
 
-POWER_LEVELS = [chirp_common.PowerLevel('High', watts=5)]
+POWER_LEVELS = [chirp_common.PowerLevel('High', watts=5),
+                chirp_common.PowerLevel('Low', watts=1)]
 
 
 def _xor(data, key):
@@ -108,6 +146,18 @@ class _Link:
         data = self.read(size)
         self.confirm()
         return data
+
+    def write_block(self, addr, data):
+        self.send(b'Y' + struct.pack('>HB', addr, len(data)) + data +
+                  bytes([sum(data) % 256]))
+        if self.read(1) != ACK:
+            raise errors.RadioError('Radio refused data at %04x' % addr)
+
+    def close(self):
+        # The radio answers the first one without scrambling it
+        self.send(b'E')
+        self.pipe.read(1)
+        self.send(b'E')
 
 
 def do_ident(radio):
@@ -143,8 +193,16 @@ def do_ident(radio):
     return link
 
 
-def do_download(radio):
-    link = do_ident(radio)
+def _status(radio, msg, cur, maximum):
+    status = chirp_common.Status()
+    status.msg = msg
+    status.cur = cur
+    status.max = maximum
+    radio.status_fn(status)
+
+
+def do_download(radio, link=None, msg='Cloning from radio'):
+    link = link or do_ident(radio)
     try:
         for addr in (PASSWORD_ADDR, PASSWORD_ADDR + 0x20):
             if link.read_block(addr, 0x20) != b'\xff' * 0x20:
@@ -152,18 +210,86 @@ def do_download(radio):
                     'This radio is protected by a password. Remove the '
                     'password with the Kenwood software first.')
         data = b''
-        status = chirp_common.Status()
-        status.msg = 'Cloning from radio'
-        status.max = MEM_SIZE
         for addr in range(0, MEM_SIZE, BLOCK_SIZE):
             data += link.read_block(addr, BLOCK_SIZE)
-            status.cur = len(data)
-            radio.status_fn(status)
+            _status(radio, msg, len(data), MEM_SIZE)
     finally:
-        # The radio answers this one without scrambling it
-        link.send(b'E')
-        radio.pipe.read(1)
+        link.close()
     return data
+
+
+def _reconnect(radio, msg):
+    """Start another session. The radio needs time to leave the last one"""
+    for attempt in range(15):
+        _status(radio, msg, attempt, 15)
+        time.sleep(1)
+        radio.pipe.reset_input_buffer()
+        try:
+            return do_ident(radio)
+        except errors.RadioError as e:
+            LOG.debug('Radio is not ready yet: %s', e)
+    return None
+
+
+def _save_backup(radio, data):
+    path = platform.get_platform().config_file('backups')
+    os.makedirs(path, exist_ok=True)
+    path = os.path.join(path, '%s_%s_before_upload_%s.img' % (
+        radio.VENDOR, radio.MODEL,
+        datetime.datetime.now().strftime('%Y%m%dT%H%M%S')))
+    backup = KenwoodTK3312Radio(None)
+    backup._mmap = memmap.MemoryMapBytes(data)
+    backup.save(path)
+    LOG.info('Saved the contents of the radio to %s', path)
+    return path
+
+
+def write_blocks(image):
+    for start, end in WRITE_RANGES:
+        for addr in range(start, end, WRITE_SIZE):
+            yield addr, image[addr:min(addr + WRITE_SIZE, end)]
+
+
+def do_upload(radio):
+    image = radio._mmap.get_packed()
+
+    # Make sure we can talk to this radio, and that it is the right one,
+    # before changing anything.
+    before = do_download(radio, msg='Backing up the radio')
+    if before[IDENTITY] != image[IDENTITY]:
+        raise errors.RadioError(
+            'This file came from a different radio. Nothing was written.')
+    backup = _save_backup(radio, before)
+
+    link = _reconnect(radio, 'Waiting for the radio')
+    if link is None:
+        raise errors.RadioError(
+            'The radio did not reconnect. Nothing was written. Turn it off '
+            'and on, and try again.')
+    blocks = list(write_blocks(image))
+    try:
+        for i, (addr, data) in enumerate(blocks):
+            link.write_block(addr, data)
+            _status(radio, 'Cloning to radio', i + 1, len(blocks))
+        link.close()
+    except Exception as e:
+        LOG.exception('Upload failed')
+        raise errors.RadioError(
+            'The upload stopped partway (%s). Turn the radio off and on, '
+            'then upload again. The previous contents are in %s' % (
+                e, backup))
+
+    link = _reconnect(radio, 'Waiting for the radio')
+    if link is None:
+        raise errors.RadioError(
+            'Everything was written, but the radio did not reconnect to '
+            'check it. Turn it off and on, then download to check.')
+    after = do_download(radio, link, 'Checking the upload')
+    for addr, data in blocks:
+        if after[addr:addr + len(data)] != data:
+            raise errors.RadioError(
+                'The radio does not match what was sent (at %04x). Upload '
+                'again. The previous contents are in %s' % (addr, backup))
 
 
 @directory.register
@@ -183,8 +309,10 @@ class KenwoodTK3312Radio(chirp_common.CloneModeRadio):
     def get_prompts(cls):
         rp = chirp_common.RadioPrompts()
         rp.experimental = (
-            'This driver is new and can only download from the radio. '
-            'Uploading is not supported yet.')
+            'This driver is new. It backs up the radio before each upload '
+            'and checks it afterward, but keep your own backup from the '
+            'Kenwood software too. Do not unplug the cable or cancel during '
+            'an upload.')
         return rp
 
     @classmethod
@@ -205,8 +333,13 @@ class KenwoodTK3312Radio(chirp_common.CloneModeRadio):
         self.process_mmap()
 
     def sync_out(self):
-        raise errors.RadioError(
-            'Uploading to the %s is not supported yet' % self.MODEL)
+        try:
+            do_upload(self)
+        except errors.RadioError:
+            raise
+        except Exception as e:
+            LOG.exception('Upload failed')
+            raise errors.RadioError('Failed to communicate with radio: %s' % e)
 
     def load_mmap(self, filename):
         if not filename.lower().endswith('.dat'):
@@ -234,14 +367,13 @@ class KenwoodTK3312Radio(chirp_common.CloneModeRadio):
         rf.memory_bounds = (1, 128)
         rf.valid_bands = self.VALID_BANDS
         rf.valid_modes = ['FM', 'NFM']
-        rf.valid_duplexes = ['', '-', '+', 'split', 'off']
+        rf.valid_duplexes = ['', '-', '+', 'split']
         rf.valid_tmodes = ['', 'Tone', 'TSQL', 'DTCS', 'Cross']
         rf.valid_cross_modes = list(chirp_common.CROSS_MODES)
         rf.valid_name_length = 8
         rf.valid_skips = ['', 'S']
         rf.valid_power_levels = POWER_LEVELS
-        rf.has_comment = True
-        rf.valid_characters = chirp_common.CHARSET_ASCII
+        rf.valid_characters = chirp_common.CHARSET_UPPER_NUMERIC + '-'
         rf.has_name = True
         rf.has_cross = True
         rf.has_rx_dtcs = True
@@ -249,6 +381,8 @@ class KenwoodTK3312Radio(chirp_common.CloneModeRadio):
         rf.has_ctone = True
         rf.has_settings = False
         rf.has_tuning_step = False
+        # validate_memory() narrows this to multiples of 12.5 kHz
+        rf.valid_tuning_steps = [5.0, 12.5]
         return rf
 
     def _used(self):
@@ -299,22 +433,134 @@ class KenwoodTK3312Radio(chirp_common.CloneModeRadio):
         mem.name = ''.join(chr(c) for c in record.name.get_raw()
                            if c != 0xFF).rstrip()
         mem.skip = '' if record.scan_add else 'S'
-        # Only wide, high power channels have been seen so far. These bits
-        # are set on all of them.
-        if record.unknown11_1 & 1 and record.unknown11_2 & 1:
-            mem.mode = 'FM'
-            mem.power = POWER_LEVELS[0]
-        else:
-            mem.comment = 'Check power and wide/narrow in KPG-134D'
-        mem.immutable = [
-            'freq', 'duplex', 'offset', 'name', 'tmode', 'rtone', 'ctone',
-            'dtcs', 'rx_dtcs', 'dtcs_polarity', 'cross_mode', 'mode',
-            'power', 'skip', 'tuning_step', 'comment', 'empty']
+        mem.mode = 'FM' if record.wide else 'NFM'
+        mem.power = POWER_LEVELS[0 if record.highpower else 1]
+        if self._is_special(number):
+            mem.immutable = ['empty']
         return mem
 
+    def _is_special(self, number):
+        # Something in the settings refers to these channels
+        return any(c.zone == self._zone and c.channel == number
+                   for c in self._memobj.special.channels)
+
+    def validate_memory(self, mem):
+        msgs = super().validate_memory(mem)
+        if not mem.empty:
+            tx = mem.freq
+            if mem.duplex == 'split':
+                tx = mem.offset
+            elif mem.duplex in ('+', '-'):
+                tx += int(mem.duplex + '1') * mem.offset
+            if mem.freq % 12500 or tx % 12500:
+                msgs.append(chirp_common.ValidationError(
+                    'Frequencies must be a multiple of 12.5 kHz'))
+            if not any(lo <= tx < hi for lo, hi in self.VALID_BANDS):
+                msgs.append(chirp_common.ValidationError(
+                    'Transmit frequency is out of range'))
+        return msgs
+
+    @staticmethod
+    def _encode_tone(mode, value, polarity):
+        if mode == 'Tone':
+            return int(round(value * 10))
+        if mode == 'DTCS':
+            return ((0xA800 if polarity == 'R' else 0x2800) |
+                    int(str(value), 8))
+        return 0xFFFF
+
+    def _records(self):
+        return [m for m in self._memobj.memory if m.channel != 0xFF]
+
+    def _rebuild(self):
+        """Make the radio's lists agree with the channel records"""
+        mo = self._memobj
+        zone_index = {int(i.zone): int(i.zone_index) for i in self._used()}
+        records = sorted((int(m.zone), int(m.channel), n)
+                         for n, m in enumerate(self._records()))
+        mo.index.fill_raw(b'\xff')
+        for pos in range(len(mo.scan_bits)):
+            mo.scan_bits[pos] = 0
+        for i in zone_index.values():
+            mo.zoneinfo[i].count = 0
+        scan = []
+        for pos, (zone, channel, n) in enumerate(records):
+            entry = mo.index[pos]
+            entry.zone = zone
+            entry.channel = channel
+            entry.zone_index = zone_index[zone]
+            entry.record = n
+            mo.zoneinfo[zone_index[zone]].count += 1
+            if mo.memory[n].scan_add:
+                mo.scan_bits[pos] = 1
+                scan.append(pos)
+        mo.scanlist.fill_raw(b'\xff')
+        mo.scanlist.count = len(scan)
+        for i, pos in enumerate(scan):
+            mo.scanlist.position[i] = pos
+
+    def _delete(self, number):
+        if self._find(number) is None:
+            return
+        if self._is_special(number):
+            raise errors.RadioError(
+                'The radio settings use this channel, so it can be changed '
+                'but not deleted')
+        if sum(1 for i in self._used() if i.zone == self._zone) == 1:
+            raise errors.RadioError(
+                'The last channel in a zone cannot be deleted')
+        # Close the gap, since the radio keeps the records together
+        raw = [m.get_raw() for m in self._records()
+               if not (m.zone == self._zone and m.channel == number)]
+        for i, m in enumerate(self._memobj.memory):
+            m.set_raw(raw[i] if i < len(raw) else EMPTY_RECORD)
+
+    def _need_scan(self, number):
+        others = [m for m in self._records() if m.scan_add and
+                  not (m.zone == self._zone and m.channel == number)]
+        if not others:
+            raise errors.RadioError(
+                'At least one channel must stay in the scan list')
+
     def set_memory(self, mem):
-        raise errors.RadioError(
-            'Editing the %s is not supported yet' % self.MODEL)
+        if self._zone is None:
+            raise errors.RadioError('Channels must be edited in a zone')
+        if mem.empty or mem.skip == 'S':
+            self._need_scan(mem.number)
+        if mem.empty:
+            self._delete(mem.number)
+            self._rebuild()
+            return
+        record = self._find(mem.number)
+        if record is None:
+            count = len(self._records())
+            if count >= 128:
+                raise errors.RadioError('The radio is full (128 channels)')
+            record = self._memobj.memory[count]
+            record.set_raw(EMPTY_RECORD)
+            record.channel = mem.number
+            record.zone = self._zone
+            record.unknown0A = 2
+            record.unknown0B = 2
+        tx = mem.freq
+        if mem.duplex == 'split':
+            tx = mem.offset
+        elif mem.duplex in ('+', '-'):
+            tx += int(mem.duplex + '1') * mem.offset
+        if mem.duplex != 'off':
+            record.txfreq = tx // 10
+        else:
+            record.txfreq.fill_raw(b'\xff')
+        record.rxfreq = mem.freq // 10
+        txtone, rxtone = chirp_common.split_tone_encode(mem)
+        record.txtone = self._encode_tone(*txtone)
+        record.rxtone = self._encode_tone(*rxtone)
+        record.name.set_raw(mem.name.rstrip()[:8].encode('ascii').ljust(
+            8, b'\xff'))
+        record.wide = mem.mode == 'FM'
+        record.highpower = mem.power in (None, POWER_LEVELS[0])
+        record.scan_add = mem.skip != 'S'
+        self._rebuild()
 
 
 class KenwoodTK3312Zone(KenwoodTK3312Radio):

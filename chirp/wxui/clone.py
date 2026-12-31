@@ -263,8 +263,9 @@ class ChirpRadioPromptDialog(wx.Dialog):
         instructions = wx.html.HtmlWindow(self, size=(400, 200),
                                           style=wx.html.HW_NO_SELECTION)
         bg_hex = self.GetBackgroundColour().GetAsString(wx.C2S_HTML_SYNTAX)
-        instructions.SetPage('<body bgcolor="%s">%s' % (
-            bg_hex, htmlify_prompt(self.message)))
+        fg_hex = self.GetForegroundColour().GetAsString(wx.C2S_HTML_SYNTAX)
+        instructions.SetPage('<body bgcolor="%s" text="%s">%s' % (
+            bg_hex, fg_hex, htmlify_prompt(self.message)))
         vbox.Add(instructions,
                  border=20, flag=wx.ALL)
         if self.prompt == 'experimental':

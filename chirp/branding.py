@@ -12,7 +12,7 @@ chirp/__init__.py is still the upstream version we are based on.
 
 APP_NAME = 'Scissortail'
 APP_FULL_NAME = 'Scissortail Radio Programmer'
-APP_VERSION = '0.1.0~test3'
+APP_VERSION = '0.1.0~test4'
 MODIFIED_NOTICE = ('Modified from CHIRP 20261225 by the Scissortail project, '
                    'December 2026')
 
